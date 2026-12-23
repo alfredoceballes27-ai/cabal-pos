@@ -585,9 +585,8 @@
       font-size: 0.88rem;
       font-weight: 700;
       color: var(--text);
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+      line-height: 1.2;
+      overflow-wrap: anywhere;
     }
 
     .cart-item-unit {
@@ -994,7 +993,7 @@
 
     .toast-container {
       position: fixed;
-      top: calc(16px + env(safe-area-inset-top));
+      bottom: calc(84px + env(safe-area-inset-bottom) + var(--kb, 0px));
       left: 50%;
       transform: translateX(-50%);
       z-index: 80;
@@ -1026,7 +1025,7 @@
     .toast.danger { border-color: rgba(233, 117, 109, 0.55); }
 
     @keyframes slideDown {
-      from { opacity: 0; transform: translateY(-10px); }
+      from { opacity: 0; transform: translateY(10px); }
       to { opacity: 1; transform: translateY(0); }
     }
 
@@ -1210,7 +1209,7 @@
 
         <div>
           <div class="card-label" style="margin-bottom:8px;">
-            <span>TOQUE PARA AGREGAR</span>
+            <span>TOCÁ PARA AGREGAR</span>
             <span id="sellCountLabel"></span>
           </div>
           <div class="products-grid" id="sellProductsGrid"></div>
@@ -1970,6 +1969,14 @@
         }
       }
 
+      // Con el teclado abierto, los avisos suben para que no queden tapados
+      if (window.visualViewport) {
+        const vv = window.visualViewport;
+        const liftToasts = () => document.documentElement.style.setProperty("--kb", Math.max(0, window.innerHeight - vv.height - vv.offsetTop) + "px");
+        vv.addEventListener("resize", liftToasts);
+        vv.addEventListener("scroll", liftToasts);
+      }
+
       function toast(msg, type = "success") {
         const container = document.getElementById("toastContainer");
         const el = document.createElement("div");
@@ -1978,7 +1985,7 @@
         container.appendChild(el);
         setTimeout(() => {
           el.style.opacity = "0";
-          el.style.transform = "translateY(-8px)";
+          el.style.transform = "translateY(8px)";
           el.style.transition = "all 0.2s ease";
           setTimeout(() => el.remove(), 220);
         }, 2800);
@@ -2988,7 +2995,10 @@
           b.addEventListener("click", () => {
             const c = state.clients.find(x => x.id === b.dataset.wa);
             if (!c) return;
-            const msg = `Hola ${c.name}, buen día. Le recuerdo su saldo pendiente en ${state.businessName}: ${fmtL(c.balance)}. ¡Muchas gracias por su preferencia!`;
+            const hour = new Date().getHours();
+            const greeting = hour >= 5 && hour < 12 ? "buenos días" : hour >= 12 && hour < 18 ? "buenas tardes" : "buenas noches";
+            const amount = fmtL(c.balance).replace(" ", "\u00a0"); // la L y el monto van juntos
+            const msg = `Hola ${c.name}, ${greeting}. Le recuerdo su saldo pendiente en ${state.businessName}: ${amount}. ¡Muchas gracias por su preferencia!`;
             const digits = String(c.phone || "").replace(/\D/g, "");
             const waBase = `https://wa.me/${digits ? (digits.length === 8 ? "504" + digits : digits) : ""}`;
             const waLink = (text) => `${waBase}?text=${encodeURIComponent(text)}`;
@@ -3193,22 +3203,23 @@
             <label class="field-label">Nombre del cliente</label>
             <input type="text" class="input" id="newClientName" placeholder="Ej. Doña Rosa" />
           </div>
-          <div class="grid-2 form-group">
+          <div class="${selectAfter ? "" : "grid-2 "}form-group">
             <div>
               <label class="field-label">Teléfono (opcional)</label>
               <input type="tel" class="input" id="newClientPhone" placeholder="9988-7766" />
             </div>
-            <div>
+            ${selectAfter ? "" : `<div>
               <label class="field-label">Deuda inicial (L)</label>
               <input type="number" inputmode="decimal" step="0.01" class="input tabular" id="newClientDebt" placeholder="0.00" />
-            </div>
+            </div>`}
           </div>
+          <p class="muted" style="font-size:0.82rem; margin-bottom:12px;">${selectAfter ? "La venta se le anota cuando toqués «Cobrar»." : "Deuda inicial es solo lo que ya debía en el cuaderno. Lo que fiés ahora, anotalo desde Vender."}</p>
           <button class="btn btn-primary btn-block" id="btnSaveNewClient">Guardar cliente</button>
         `);
         document.getElementById("btnSaveNewClient").addEventListener("click", () => {
           const name = document.getElementById("newClientName").value.trim();
           const phone = document.getElementById("newClientPhone").value.trim();
-          const debt = Math.max(0, round2(parseFloat(document.getElementById("newClientDebt").value) || 0));
+          const debt = Math.max(0, round2(parseFloat(document.getElementById("newClientDebt")?.value) || 0));
           if (!name) {
             toast("Escribí el nombre del cliente", "warn");
             return;
